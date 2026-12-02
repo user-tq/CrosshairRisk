@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -25,6 +26,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,6 +50,8 @@ public final class MainActivity extends Activity {
     private TextView backtestStats;
     private TextView backtestList;
     private Button overlayButton;
+    private TextView overlayStatus;
+    private Button overlayPermissionButton;
     private Button modeButton;
     private EditText maxLossInput;
     private LinearLayout alertList;
@@ -72,7 +76,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         content.addView(Ui.bold(this, "十字光标 2R 助手", 28, Ui.WHITE));
-        TextView subtitle = Ui.text(this, "元素 + 本地离线识别 · 无联网权限", 14, Ui.MUTED);
+        TextView subtitle = Ui.text(this, "悬浮窗 + 计算 + 监控无需无障碍 · 自动识别可选", 14, Ui.MUTED);
         content.addView(subtitle, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 6, this));
 
@@ -88,15 +92,27 @@ public final class MainActivity extends Activity {
         statusCard.addView(foregroundPackage, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 5, this));
 
-        Button accessibility = Ui.button(this, "1  启用无障碍读取服务", true);
-        accessibility.setOnClickListener(view -> openAccessibilitySettings());
-        statusCard.addView(accessibility, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 16, this));
+        overlayStatus = Ui.text(this, "", 13, Ui.MUTED);
+        statusCard.addView(overlayStatus, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 14, this));
+
+        overlayPermissionButton = Ui.button(this, "授权悬浮窗权限（显示浮窗必需）", true);
+        overlayPermissionButton.setOnClickListener(view -> openOverlaySettings());
+        statusCard.addView(overlayPermissionButton, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 8, this));
 
         overlayButton = Ui.button(this, "", false);
-        overlayButton.setOnClickListener(view -> sendControl(State.ACTION_TOGGLE));
+        overlayButton.setOnClickListener(view -> toggleOverlay());
         statusCard.addView(overlayButton, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 10, this));
+
+        Button accessibility = Ui.button(this, "启用自动识别（无障碍，可选）", false);
+        accessibility.setOnClickListener(view -> openAccessibilitySettings());
+        statusCard.addView(accessibility, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 10, this));
+
+        content.addView(buildManualCard(), Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 16, this));
 
         LinearLayout quoteCard = card();
         content.addView(quoteCard, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -159,7 +175,7 @@ public final class MainActivity extends Activity {
         alertCard.addView(Ui.bold(this, "价格监控清单", 16, Ui.WHITE));
         alertCard.addView(Ui.text(this,
                 "勾选后联网监控行情。达到目标时发系统通知，提示一次后自动取消勾选。"
-                        + "价格从腾讯行情接口获取。",
+                        + "价格从腾讯行情接口获取，由独立服务运行，无需无障碍。",
                 12, Ui.MUTED), Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 6, this));
 
@@ -248,13 +264,17 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 16, this));
         helpCard.addView(Ui.bold(this, "使用方法", 16, Ui.WHITE));
         TextView steps = Ui.text(this,
-                "1. 启用服务并显示悬浮窗。\n"
+                "无需无障碍：\n"
+                        + "1. 授予悬浮窗权限后点击“显示悬浮窗”，浮窗即可使用。\n"
+                        + "2. 在“手动输入”卡片录入止损价和买入价，即可计算 2R 卖出价与仓位。\n"
+                        + "3. 价格监控清单由独立服务运行，同样无需无障碍。\n\n"
+                        + "自动识别（可选，需无障碍）：\n"
+                        + "1. 启用“自动识别”无障碍服务。\n"
                         + "2. 打开通达信，长按 K 线调出十字光标。\n"
-                        + "3. 分别点击“捕获止损”和“捕获买入”，浮窗会同时识别股票名称和代码。\n"
+                        + "3. 分别点击浮窗中的“捕获止损”和“捕获买入”；先读页面元素，识别不到时自动使用无障碍截图 OCR 兜底。\n"
                         + "4. 核对两个价格后，查看实时计算的 2R 卖出价和可用仓位。\n"
-                        + "5. 点击浮窗右上角“复制”，即可得到包含股票名称、代码、止损价、买入价和买入日期的记录。\n"
-                        + "6. 在“当前 2R 卖出价”卡片中设置单笔最大亏损占总仓位百分比（默认 2%），捕获止损与买入后浮窗会显示建议仓位。\n\n"
-                        + "若提示无法识别，点击浮窗右下角“诊断”，再回本页查看元素结果。",
+                        + "5. 点击浮窗右上角“复制”，即可得到包含股票名称、代码、止损价、买入价和买入日期的记录。\n\n"
+                        + "若提示无法识别，点击浮窗右下角“诊断”，再回本页查看元素结果；识别不到时可改用手动输入。",
                 14, Ui.MUTED);
         helpCard.addView(steps, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 10, this));
@@ -275,12 +295,95 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 10, this));
 
         TextView privacy = Ui.text(this,
-                "说明：优先读取页面元素；失败时，Android 11 及以上会通过无障碍截图定位左侧蓝色标签和顶部股票标题，并使用 APK 内置模型离线识别价格、股票名称与代码。截图仅在内存中处理，不保存；应用没有联网权限。请避免浮窗遮挡蓝色价格标签。",
+                "说明：悬浮窗通过系统“显示在其他应用上层”权限实现，价格监控由独立前台服务运行，二者都不需要无障碍。"
+                        + "无障碍服务仅在点击捕获按钮时读取通达信页面元素；元素识别失败时使用无障碍截图做本地 OCR 识别，"
+                        + "截图仅在内存中处理、不保存。价格监控仅在勾选后联网获取腾讯行情。",
                 12, Ui.MUTED);
         content.addView(privacy, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 20, this));
 
         setContentView(scroll);
+    }
+
+    /** 手动输入：不开无障碍也能完成 2R 计算，并可为价格监控提供股票代码。 */
+    private LinearLayout buildManualCard() {
+        LinearLayout manualCard = card();
+        manualCard.addView(Ui.bold(this, "手动输入（无需无障碍）", 16, Ui.WHITE));
+        manualCard.addView(Ui.text(this,
+                "不开无障碍也能用：手动录入价格即可计算 2R，悬浮窗与价格监控也照常工作。",
+                12, Ui.MUTED), Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 6, this));
+
+        EditText nameInput = manualInput(manualCard, "股票名称（可选）",
+                preferences.getString(State.KEY_NAME, ""), false);
+        EditText codeInput = manualInput(manualCard, "股票代码（可选，6 位，用于价格监控）",
+                preferences.getString(State.KEY_CODE, ""), false);
+        EditText stopInput = manualInput(manualCard, "止损价",
+                preferences.getString(State.KEY_STOP, ""), true);
+        EditText buyInput = manualInput(manualCard, "买入价",
+                preferences.getString(State.KEY_BUY, ""), true);
+
+        Button save = Ui.button(this, "保存并计算", true);
+        save.setOnClickListener(view ->
+                saveManualInput(nameInput, codeInput, stopInput, buyInput));
+        manualCard.addView(save, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 10, this));
+        return manualCard;
+    }
+
+    private EditText manualInput(LinearLayout parent, String hint, String value, boolean numeric) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextSize(15);
+        input.setTextColor(Ui.WHITE);
+        input.setHint(hint);
+        input.setHintTextColor(Ui.MUTED);
+        if (numeric) {
+            input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        }
+        input.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        input.setBackground(Ui.outlined(Ui.BUTTON, Color.rgb(43, 53, 62), 10, this));
+        input.setText(value);
+        parent.addView(input, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                Ui.dp(this, 42), 8, this));
+        return input;
+    }
+
+    private void saveManualInput(EditText nameInput, EditText codeInput,
+                                 EditText stopInput, EditText buyInput) {
+        String stop = stopInput.getText().toString().trim();
+        String buy = buyInput.getText().toString().trim();
+        String code = codeInput.getText().toString().trim();
+        if (!isValidPrice(stop) || !isValidPrice(buy)) {
+            Toast.makeText(this, "止损价和买入价需为有效数字", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!code.isEmpty() && code.length() != 6) {
+            Toast.makeText(this, "股票代码须为 6 位", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        preferences.edit()
+                .putString(State.KEY_NAME, nameInput.getText().toString().trim())
+                .putString(State.KEY_CODE, code)
+                .putString(State.KEY_STOP, stop)
+                .putString(State.KEY_BUY, buy)
+                .putString(State.KEY_BUY_DATE, LocalDate.now().toString())
+                .putString(State.KEY_MESSAGE, "手动输入已保存")
+                .apply();
+        Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
+        refreshState();
+    }
+
+    private boolean isValidPrice(String value) {
+        if (value.isEmpty()) {
+            // 允许先只填一个价格，另一个稍后补。
+            return true;
+        }
+        try {
+            return Double.parseDouble(value) > 0;
+        } catch (NumberFormatException error) {
+            return false;
+        }
     }
 
     private LinearLayout card() {
@@ -495,6 +598,7 @@ public final class MainActivity extends Activity {
         }
         preferences.edit().putString(State.KEY_ALERTS, AlertItem.serialize(items))
                 .apply();
+        MonitorService.sync(this);
     }
 
     private void deleteAlertItem(AlertItem item) {
@@ -508,6 +612,7 @@ public final class MainActivity extends Activity {
         }
         preferences.edit().putString(State.KEY_ALERTS, AlertItem.serialize(kept))
                 .apply();
+        MonitorService.sync(this);
         refreshState();
     }
 
@@ -648,6 +753,24 @@ public final class MainActivity extends Activity {
         refreshState();
     }
 
+    private void toggleOverlay() {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "请先允许“显示在其他应用上层”", Toast.LENGTH_LONG).show();
+            openOverlaySettings();
+            return;
+        }
+        sendControl(State.ACTION_TOGGLE);
+    }
+
+    private void openOverlaySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (RuntimeException error) {
+            Toast.makeText(this, "无法打开悬浮窗权限设置，请手动进入系统设置", Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void openAccessibilitySettings() {
         try {
             startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
@@ -686,12 +809,20 @@ public final class MainActivity extends Activity {
         boolean enabled = isAccessibilityEnabled();
         boolean running = CrosshairAccessibilityService.isRunning();
         serviceStatus.setText(enabled
-                ? (running ? "● 服务已连接，可以捕获" : "● 服务已授权，等待系统连接")
-                : "○ 尚未启用无障碍服务");
-        serviceStatus.setTextColor(enabled ? Ui.ACCENT : Ui.DANGER);
+                ? (running ? "● 自动识别已就绪（元素优先，失败时 OCR 兜底）"
+                        : "● 无障碍已授权，等待系统连接")
+                : "○ 未启用自动识别；手动输入、悬浮窗、价格监控均可正常使用");
+        serviceStatus.setTextColor(enabled ? Ui.ACCENT : Ui.MUTED);
+
+        boolean canDraw = Settings.canDrawOverlays(this);
+        overlayStatus.setText(canDraw
+                ? "● 悬浮窗权限已授权"
+                : "○ 未授予悬浮窗权限，浮窗无法显示");
+        overlayStatus.setTextColor(canDraw ? Ui.ACCENT : Ui.DANGER);
+        overlayPermissionButton.setVisibility(canDraw ? View.GONE : View.VISIBLE);
 
         boolean visible = preferences.getBoolean(State.KEY_VISIBLE, true);
-        overlayButton.setText(visible ? "2  隐藏悬浮窗" : "2  显示悬浮窗");
+        overlayButton.setText(visible ? "隐藏悬浮窗" : "显示悬浮窗");
 
         String stop = preferences.getString(State.KEY_STOP, "");
         String buy = preferences.getString(State.KEY_BUY, "");
@@ -759,6 +890,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        MonitorService.sync(this);
+        OverlayService.sync(this);
         handler.removeCallbacks(refresh);
         handler.post(refresh);
     }
