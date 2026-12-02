@@ -11,7 +11,6 @@ final class State {
     static final String KEY_MESSAGE = "last_message";
     static final String KEY_PACKAGE = "foreground_package";
     static final String KEY_DIAGNOSTICS = "diagnostics";
-    static final String KEY_HEADER_TEXT = "header_ocr_text";
     static final String KEY_SELL = "sell_price";
     static final String KEY_SELL_DATE = "sell_date";
     static final String KEY_MODE = "app_mode";

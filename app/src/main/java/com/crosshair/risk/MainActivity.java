@@ -25,6 +25,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,7 +45,6 @@ public final class MainActivity extends Activity {
     private TextView detail;
     private TextView foregroundPackage;
     private TextView diagnostics;
-    private TextView headerOcr;
     private TextView backtestStats;
     private TextView backtestList;
     private Button overlayButton;
@@ -72,7 +72,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         content.addView(Ui.bold(this, "十字光标 2R 助手", 28, Ui.WHITE));
-        TextView subtitle = Ui.text(this, "元素 + 本地离线识别 · 无联网权限", 14, Ui.MUTED);
+        TextView subtitle = Ui.text(this, "元素识别 + 手动输入 · 计算与监控可独立运行", 14, Ui.MUTED);
         content.addView(subtitle, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 6, this));
 
@@ -97,6 +97,9 @@ public final class MainActivity extends Activity {
         overlayButton.setOnClickListener(view -> sendControl(State.ACTION_TOGGLE));
         statusCard.addView(overlayButton, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 10, this));
+
+        content.addView(buildManualCard(), Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 16, this));
 
         LinearLayout quoteCard = card();
         content.addView(quoteCard, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -248,13 +251,17 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 16, this));
         helpCard.addView(Ui.bold(this, "使用方法", 16, Ui.WHITE));
         TextView steps = Ui.text(this,
-                "1. 启用服务并显示悬浮窗。\n"
+                "无需无障碍：在“手动输入”卡片录入止损价和买入价，即可计算 2R 卖出价与仓位；"
+                        + "价格监控由独立服务运行，同样无需无障碍。\n\n"
+                        + "自动捕获（需无障碍）：\n"
+                        + "1. 启用服务并显示悬浮窗。\n"
                         + "2. 打开通达信，长按 K 线调出十字光标。\n"
-                        + "3. 分别点击“捕获止损”和“捕获买入”，浮窗会同时识别股票名称和代码。\n"
+                        + "3. 分别点击“捕获止损”和“捕获买入”，浮窗会同时尝试识别股票名称和代码。\n"
                         + "4. 核对两个价格后，查看实时计算的 2R 卖出价和可用仓位。\n"
                         + "5. 点击浮窗右上角“复制”，即可得到包含股票名称、代码、止损价、买入价和买入日期的记录。\n"
-                        + "6. 在“当前 2R 卖出价”卡片中设置单笔最大亏损占总仓位百分比（默认 2%），捕获止损与买入后浮窗会显示建议仓位。\n\n"
-                        + "若提示无法识别，点击浮窗右下角“诊断”，再回本页查看元素结果。",
+                        + "6. 在“当前 2R 卖出价”卡片中设置单笔最大亏损占总仓位百分比（默认 2%）。\n\n"
+                        + "若提示无法识别，点击浮窗右下角“诊断”，再回本页查看元素结果；"
+                        + "识别不到时可改用手动输入。",
                 14, Ui.MUTED);
         helpCard.addView(steps, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 10, this));
@@ -269,18 +276,96 @@ public final class MainActivity extends Activity {
         helpCard.addView(diagnostics, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 14, this));
 
-        headerOcr = Ui.text(this, "标题区识别：暂无", 12, Ui.MUTED);
-        headerOcr.setTextIsSelectable(true);
-        helpCard.addView(headerOcr, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 10, this));
-
         TextView privacy = Ui.text(this,
-                "说明：优先读取页面元素；失败时，Android 11 及以上会通过无障碍截图定位左侧蓝色标签和顶部股票标题，并使用 APK 内置模型离线识别价格、股票名称与代码。截图仅在内存中处理，不保存；应用没有联网权限。请避免浮窗遮挡蓝色价格标签。",
+                "说明：无障碍服务仅在点击捕获按钮时读取通达信页面元素，不截图、不模拟操作、不保存页面内容；"
+                        + "识别不到时可改用手动输入。价格监控由独立前台服务运行，"
+                        + "仅在勾选监控后联网获取腾讯行情并发送通知。",
                 12, Ui.MUTED);
         content.addView(privacy, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 20, this));
 
         setContentView(scroll);
+    }
+
+    /** 手动输入：不开无障碍也能完成 2R 计算，并可为价格监控提供股票代码。 */
+    private LinearLayout buildManualCard() {
+        LinearLayout manualCard = card();
+        manualCard.addView(Ui.bold(this, "手动输入（无需无障碍）", 16, Ui.WHITE));
+        manualCard.addView(Ui.text(this,
+                "不开无障碍也能用：手动录入价格即可计算 2R，价格监控也可独立运行。",
+                12, Ui.MUTED), Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 6, this));
+
+        EditText nameInput = manualInput(manualCard, "股票名称（可选）",
+                preferences.getString(State.KEY_NAME, ""), false);
+        EditText codeInput = manualInput(manualCard, "股票代码（可选，6 位，用于价格监控）",
+                preferences.getString(State.KEY_CODE, ""), false);
+        EditText stopInput = manualInput(manualCard, "止损价",
+                preferences.getString(State.KEY_STOP, ""), true);
+        EditText buyInput = manualInput(manualCard, "买入价",
+                preferences.getString(State.KEY_BUY, ""), true);
+
+        Button save = Ui.button(this, "保存并计算", true);
+        save.setOnClickListener(view ->
+                saveManualInput(nameInput, codeInput, stopInput, buyInput));
+        manualCard.addView(save, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 10, this));
+        return manualCard;
+    }
+
+    private EditText manualInput(LinearLayout parent, String hint, String value, boolean numeric) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextSize(15);
+        input.setTextColor(Ui.WHITE);
+        input.setHint(hint);
+        input.setHintTextColor(Ui.MUTED);
+        if (numeric) {
+            input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        }
+        input.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        input.setBackground(Ui.outlined(Ui.BUTTON, Color.rgb(43, 53, 62), 10, this));
+        input.setText(value);
+        parent.addView(input, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                Ui.dp(this, 42), 8, this));
+        return input;
+    }
+
+    private void saveManualInput(EditText nameInput, EditText codeInput,
+                                 EditText stopInput, EditText buyInput) {
+        String stop = stopInput.getText().toString().trim();
+        String buy = buyInput.getText().toString().trim();
+        String code = codeInput.getText().toString().trim();
+        if (!isValidPrice(stop) || !isValidPrice(buy)) {
+            Toast.makeText(this, "止损价和买入价需为有效数字", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!code.isEmpty() && code.length() != 6) {
+            Toast.makeText(this, "股票代码须为 6 位", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        preferences.edit()
+                .putString(State.KEY_NAME, nameInput.getText().toString().trim())
+                .putString(State.KEY_CODE, code)
+                .putString(State.KEY_STOP, stop)
+                .putString(State.KEY_BUY, buy)
+                .putString(State.KEY_BUY_DATE, LocalDate.now().toString())
+                .putString(State.KEY_MESSAGE, "手动输入已保存")
+                .apply();
+        Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
+        refreshState();
+    }
+
+    private boolean isValidPrice(String value) {
+        if (value.isEmpty()) {
+            // 允许先只填一个价格，另一个稍后补。
+            return true;
+        }
+        try {
+            return Double.parseDouble(value) > 0;
+        } catch (NumberFormatException error) {
+            return false;
+        }
     }
 
     private LinearLayout card() {
@@ -495,6 +580,7 @@ public final class MainActivity extends Activity {
         }
         preferences.edit().putString(State.KEY_ALERTS, AlertItem.serialize(items))
                 .apply();
+        MonitorService.sync(this);
     }
 
     private void deleteAlertItem(AlertItem item) {
@@ -508,6 +594,7 @@ public final class MainActivity extends Activity {
         }
         preferences.edit().putString(State.KEY_ALERTS, AlertItem.serialize(kept))
                 .apply();
+        MonitorService.sync(this);
         refreshState();
     }
 
@@ -603,23 +690,12 @@ public final class MainActivity extends Activity {
 
     private void copyDiagnostics() {
         String value = preferences.getString(State.KEY_DIAGNOSTICS, "");
-        String headerText = preferences.getString(State.KEY_HEADER_TEXT, "");
-        if (value.isEmpty() && headerText.isEmpty()) {
+        if (value.isEmpty()) {
             Toast.makeText(this, "请先在通达信十字光标页面执行诊断", Toast.LENGTH_LONG).show();
             return;
         }
-        StringBuilder report = new StringBuilder();
-        if (!value.isEmpty()) {
-            report.append(value);
-        }
-        if (!headerText.isEmpty()) {
-            if (report.length() > 0) {
-                report.append("\n\n");
-            }
-            report.append("标题区 OCR 原文：\n").append(headerText);
-        }
         ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText("通达信页面元素诊断", report.toString()));
+        clipboard.setPrimaryClip(ClipData.newPlainText("通达信页面元素诊断", value));
         Toast.makeText(this, "完整诊断结果已复制", Toast.LENGTH_SHORT).show();
     }
 
@@ -735,9 +811,6 @@ public final class MainActivity extends Activity {
 
         String diagnosticText = preferences.getString(State.KEY_DIAGNOSTICS, "");
         diagnostics.setText(diagnosticText.isEmpty() ? "暂无诊断结果" : diagnosticText);
-        String headerText = preferences.getString(State.KEY_HEADER_TEXT, "");
-        headerOcr.setText(headerText.isEmpty()
-                ? "标题区识别：暂无" : "标题区识别原文：\n" + headerText);
 
         boolean backtestMode = BacktestLog.MODE_BACKTEST.equals(
                 preferences.getString(State.KEY_MODE, BacktestLog.MODE_COMPUTE));
@@ -759,6 +832,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        MonitorService.sync(this);
         handler.removeCallbacks(refresh);
         handler.post(refresh);
     }

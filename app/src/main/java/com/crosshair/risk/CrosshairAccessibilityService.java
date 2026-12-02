@@ -8,7 +8,6 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -49,44 +48,13 @@ public final class CrosshairAccessibilityService extends AccessibilityService {
     private boolean backtest;
     /** 展开状态下悬浮窗的完整宽度（像素）。 */
     private int expandedWidth;
-    private boolean captureInFlight;
-    private OfflineScreenshotRecognizer offlineRecognizer;
     private String lastForegroundPackage = "";
-    private final Handler monitorHandler = new Handler(Looper.getMainLooper());
-    private final Runnable monitorRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (running && preferences != null) {
-                new Thread(() -> AlertMonitor.runOnce(
-                        CrosshairAccessibilityService.this, preferences)).start();
-            }
-            scheduleNextMonitor();
-        }
-    };
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener =
             (sharedPreferences, key) -> {
                 if (State.KEY_MAX_LOSS_PERCENT.equals(key)) {
                     new Handler(Looper.getMainLooper()).post(this::renderPrices);
-                } else if (State.KEY_FIVE_MIN_CLOSE_ONLY.equals(key)) {
-                    // 切换 5 分钟K线模式后立即重排轮询节奏
-                    monitorHandler.post(this::rescheduleMonitor);
                 }
             };
-
-    private void scheduleNextMonitor() {
-        long delay = AlertMonitor.POLL_INTERVAL_MS;
-        if (preferences != null && AlertMonitor.fiveMinCloseOnly(preferences)) {
-            delay = AlertMonitor.millisUntilNextBarClose(System.currentTimeMillis());
-        }
-        monitorHandler.removeCallbacks(monitorRunnable);
-        monitorHandler.postDelayed(monitorRunnable, delay);
-    }
-
-    private void rescheduleMonitor() {
-        if (running) {
-            scheduleNextMonitor();
-        }
-    }
 
     public static CrosshairAccessibilityService getInstance() {
         return instance;
@@ -103,9 +71,6 @@ public final class CrosshairAccessibilityService extends AccessibilityService {
         running = true;
         preferences = getSharedPreferences(State.PREFS, MODE_PRIVATE);
         preferences.registerOnSharedPreferenceChangeListener(preferenceListener);
-        AlertMonitor.ensureChannel(this);
-        monitorHandler.removeCallbacksAndMessages(null);
-        scheduleNextMonitor();
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         applyOverlayVisibility();
     }
@@ -293,7 +258,7 @@ public final class CrosshairAccessibilityService extends AccessibilityService {
             preferences.edit().remove(State.KEY_STOP).remove(State.KEY_BUY)
                     .remove(State.KEY_SELL).remove(State.KEY_SELL_DATE)
                     .remove(State.KEY_NAME).remove(State.KEY_CODE)
-                    .remove(State.KEY_BUY_DATE).remove(State.KEY_HEADER_TEXT)
+                    .remove(State.KEY_BUY_DATE)
                     .putString(State.KEY_MESSAGE, "交易信息已清空").apply();
             renderPrices();
         });
@@ -432,11 +397,6 @@ public final class CrosshairAccessibilityService extends AccessibilityService {
     }
 
     private void captureInto(String kind) {
-        if (captureInFlight) {
-            saveMessage("正在识别，请稍候");
-            renderPrices();
-            return;
-        }
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) {
             saveMessage("读取失败：未取得前台页面，请保持通达信在前台");
@@ -458,96 +418,15 @@ public final class CrosshairAccessibilityService extends AccessibilityService {
             saveDiagnostics(packageName, nodes.size(), result.diagnostics);
             if (result.isSuccess()) {
                 applyCapturedPrice(kind, result.price, "页面元素");
-                if (!info.hasName() || !info.hasCode()) {
-                    startOfflineInfoCapture();
-                } else {
-                    renderPrices();
-                }
-                return;
+            } else {
+                saveMessage("页面元素未识别到价格，请调出十字光标后重试，或在主界面手动输入");
             }
-            startOfflineCapture(kind);
         } catch (RuntimeException error) {
-            startOfflineCapture(kind);
+            saveMessage("页面读取失败，请重试或在主界面手动输入价格");
         } finally {
             root.recycle();
         }
-    }
-
-    private void startOfflineCapture(String kind) {
-        if (!prepareOfflineCapture("正在本地离线识别价格和股票信息…")) {
-            return;
-        }
-        offlineRecognizer.capture(new OfflineScreenshotRecognizer.Callback() {
-            @Override
-            public void onResult(String price, String name, String code, String headerText,
-                                 String errorMessage) {
-                captureInFlight = false;
-                saveStockInfo(name, code);
-                saveHeaderText(headerText);
-                if (price != null) {
-                    applyCapturedPrice(kind, price, "离线图像识别");
-                } else {
-                    saveMessage(errorMessage);
-                }
-                renderPrices();
-            }
-        });
-    }
-
-    private void startOfflineInfoCapture() {
-        if (Build.VERSION.SDK_INT < 30) {
-            renderPrices();
-            return;
-        }
-        if (!prepareOfflineCapture("价格已捕获，正在离线识别股票名称和代码…")) {
-            renderPrices();
-            return;
-        }
-        offlineRecognizer.capture(new OfflineScreenshotRecognizer.Callback() {
-            @Override
-            public void onResult(String price, String name, String code, String headerText,
-                                 String errorMessage) {
-                captureInFlight = false;
-                saveStockInfo(name, code);
-                saveHeaderText(headerText);
-                if (name == null && code == null) {
-                    saveMessage("未识别到股票信息，请保持顶部标题可见后重试");
-                } else {
-                    saveMessage("股票信息已更新");
-                }
-                renderPrices();
-            }
-        });
-    }
-
-    private boolean prepareOfflineCapture(String message) {
-        if (Build.VERSION.SDK_INT < 30) {
-            saveMessage("元素未识别；离线截图识别需要 Android 11 及以上");
-            return false;
-        }
-        try {
-            if (offlineRecognizer == null) {
-                offlineRecognizer = new OfflineScreenshotRecognizer(this);
-            }
-        } catch (RuntimeException error) {
-            saveMessage("离线识别模型启动失败，请重新安装应用后再试");
-            return false;
-        }
-        captureInFlight = true;
-        saveMessage(message);
         renderPrices();
-        return true;
-    }
-
-    private void saveHeaderText(String text) {
-        if (text == null || text.trim().isEmpty()) {
-            return;
-        }
-        String value = text.trim();
-        if (value.length() > 600) {
-            value = value.substring(0, 600) + "…";
-        }
-        preferences.edit().putString(State.KEY_HEADER_TEXT, value).apply();
     }
 
     private void applyCapturedPrice(String kind, String price, String source) {
@@ -832,17 +711,10 @@ public final class CrosshairAccessibilityService extends AccessibilityService {
     @Override
     public void onDestroy() {
         running = false;
-        monitorHandler.removeCallbacksAndMessages(null);
-        captureInFlight = false;
         if (preferences != null) {
             preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener);
         }
-        if (offlineRecognizer != null) {
-            offlineRecognizer.close();
-            offlineRecognizer = null;
-        }
         removeOverlay();
-        running = false;
         instance = null;
         super.onDestroy();
     }
