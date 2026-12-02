@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">十字光标 2R 助手</string>
-    <string name="accessibility_description">仅在点击按钮时读取通达信十字光标价格。优先读取页面元素，失败时使用 Android 11 及以上的无障碍截图进行本地离线数字识别；截图不保存，应用无联网权限。</string>
+    <string name="accessibility_description">仅在点击“捕获”按钮时读取通达信十字光标页面元素；元素识别失败时使用无障碍截图做本地 OCR 识别，截图不保存。悬浮窗、价格监控与计算均不依赖此权限。</string>
 </resources>
