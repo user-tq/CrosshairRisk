@@ -94,9 +94,13 @@ public final class MonitorService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, AlertMonitor.CHANNEL_ID)
                 : new Notification.Builder(this);
+        boolean handedOff = preferences != null
+                && preferences.getBoolean(State.KEY_WATCH_HANDOFF, false);
         return builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("价格监控运行中")
-                .setContentText("按监控清单轮询行情，达到目标价时提醒")
+                .setContentTitle(handedOff ? "价格监控运行中 · 已移交手表" : "价格监控运行中")
+                .setContentText(handedOff
+                        ? "手机静默兜底，触发后仅同步状态到手表"
+                        : "按监控清单轮询行情，达到目标价时提醒")
                 .setContentIntent(open)
                 .setOngoing(true)
                 .build();

@@ -191,6 +191,7 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, checked
                     ? "已开启：每根 5 分钟K线收盘后 2 秒判断"
                     : "已关闭：每 30 秒按实时价判断", Toast.LENGTH_SHORT).show();
+            RelaySync.syncAsync(this);
             renderAlertList();
         });
         alertCard.addView(fiveMinBox, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -200,6 +201,42 @@ public final class MainActivity extends Activity {
                         + "避免盘中跳动误触发；关闭则每 30 秒按实时价判断。",
                 11, Ui.MUTED), Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 2, this));
+
+        CheckBox handoffBox = new CheckBox(this);
+        handoffBox.setText("移交手表提醒（手机静默兜底）");
+        handoffBox.setTextColor(Ui.WHITE);
+        handoffBox.setTextSize(14);
+        handoffBox.setChecked(preferences.getBoolean(State.KEY_WATCH_HANDOFF, false));
+        handoffBox.setOnCheckedChangeListener((buttonView, checked) -> {
+            preferences.edit().putBoolean(State.KEY_WATCH_HANDOFF, checked).apply();
+            if (checked && (preferences.getString(State.KEY_WATCH_GIST_ID, "").isEmpty()
+                    || preferences.getString(State.KEY_WATCH_TOKEN, "").isEmpty())) {
+                Toast.makeText(this, "请先填写 Gist ID 和 GitHub Token", Toast.LENGTH_LONG).show();
+            }
+            RelaySync.syncAsync(this);
+            renderAlertList();
+        });
+        alertCard.addView(handoffBox, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 4, this));
+
+        EditText gistInput = labeledEdit(alertCard, "Gist ID（公开 Gist，用于手表读取）", 42);
+        gistInput.setText(preferences.getString(State.KEY_WATCH_GIST_ID, ""));
+        EditText tokenInput = labeledEdit(alertCard, "GitHub Token（仅存本机，需 gist 权限）", 42);
+        tokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        tokenInput.setText(preferences.getString(State.KEY_WATCH_TOKEN, ""));
+        Button saveRelay = Ui.button(this, "保存手表同步设置", false);
+        saveRelay.setOnClickListener(view -> {
+            String gistId = gistInput.getText().toString().trim();
+            String token = tokenInput.getText().toString().trim();
+            preferences.edit()
+                    .putString(State.KEY_WATCH_GIST_ID, gistId)
+                    .putString(State.KEY_WATCH_TOKEN, token)
+                    .apply();
+            Toast.makeText(this, "手表同步设置已保存", Toast.LENGTH_SHORT).show();
+            RelaySync.syncAsync(this);
+        });
+        alertCard.addView(saveRelay, Ui.params(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 6, this));
 
         Button addFromCapture = Ui.button(this, "＋ 从已捕获股票添加", true);
         addFromCapture.setOnClickListener(view -> addAlertFromCapture());
@@ -599,6 +636,7 @@ public final class MainActivity extends Activity {
         preferences.edit().putString(State.KEY_ALERTS, AlertItem.serialize(items))
                 .apply();
         MonitorService.sync(this);
+        RelaySync.syncAsync(this);
     }
 
     private void deleteAlertItem(AlertItem item) {
@@ -613,6 +651,7 @@ public final class MainActivity extends Activity {
         preferences.edit().putString(State.KEY_ALERTS, AlertItem.serialize(kept))
                 .apply();
         MonitorService.sync(this);
+        RelaySync.syncAsync(this);
         refreshState();
     }
 

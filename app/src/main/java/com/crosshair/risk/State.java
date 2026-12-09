@@ -19,6 +19,9 @@ final class State {
     static final String KEY_MAX_LOSS_PERCENT = "max_loss_percent";
     static final String KEY_ALERTS = "alerts";
     static final String KEY_FIVE_MIN_CLOSE_ONLY = "five_min_close_only";
+    static final String KEY_WATCH_HANDOFF = "watch_handoff";
+    static final String KEY_WATCH_GIST_ID = "watch_gist_id";
+    static final String KEY_WATCH_TOKEN = "watch_token";
 
     static final String ACTION_TOGGLE = "com.crosshair.risk.action.TOGGLE";
     static final String ACTION_CLEAR = "com.crosshair.risk.action.CLEAR";

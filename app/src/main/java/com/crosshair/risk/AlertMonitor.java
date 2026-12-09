@@ -161,6 +161,7 @@ final class AlertMonitor {
 
         if (notified > 0) {
             prefs.edit().putString(State.KEY_ALERTS, AlertItem.serialize(updated)).apply();
+            RelaySync.sync(context);
         }
         return notified;
     }
@@ -215,6 +216,11 @@ final class AlertMonitor {
 
     static void sendNotification(Context context, AlertItem item, double price,
                                  boolean barClose) {
+        SharedPreferences prefs = context.getSharedPreferences(State.PREFS, Context.MODE_PRIVATE);
+        if (prefs.getBoolean(State.KEY_WATCH_HANDOFF, false)) {
+            // 已移交手表：手机只保留兜底判断和状态同步，不再弹系统通知。
+            return;
+        }
         NotificationManager nm = (NotificationManager)
                 context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) {
