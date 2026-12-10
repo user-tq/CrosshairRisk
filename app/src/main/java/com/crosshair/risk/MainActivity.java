@@ -497,12 +497,12 @@ public final class MainActivity extends Activity {
         String savedNote = note.toString();
 
         AlertItem item = new AlertItem(name, code, defaultPrice,
-                AlertItem.DIR_ABOVE, false, savedNote);
+                AlertItem.DIR_ABOVE, true, savedNote);
         editAlertItem(item, true);
     }
 
     private void addBlankAlert() {
-        AlertItem item = new AlertItem("", "", 0, AlertItem.DIR_ABOVE, false, "");
+        AlertItem item = new AlertItem("", "", 0, AlertItem.DIR_ABOVE, true, "");
         editAlertItem(item, true);
     }
 

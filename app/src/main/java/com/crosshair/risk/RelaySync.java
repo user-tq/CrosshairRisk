@@ -11,7 +11,9 @@ import java.lang.reflect.Field;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** 把监控规则同步到 GitHub Gist，供手表端读取。 */
 final class RelaySync {
@@ -64,18 +66,22 @@ final class RelaySync {
         JSONArray alerts = new JSONArray();
         JSONArray symbols = new JSONArray();
         JSONObject notes = new JSONObject();
+        Set<String> seenSymbols = new HashSet<>();
         for (AlertItem item : items) {
-            if (!item.enabled || item.code.isEmpty()) {
+            if (item.code.isEmpty()) {
                 continue;
             }
             String symbol = item.marketSymbol();
+            if (symbol.isEmpty() || !seenSymbols.add(symbol)) {
+                continue;
+            }
             JSONObject alert = new JSONObject();
             alert.put("symbol", symbol);
             alert.put("code", item.code);
             alert.put("name", item.name);
             alert.put("target", item.targetPrice);
             alert.put("direction", item.direction);
-            alert.put("enabled", true);
+            alert.put("enabled", item.enabled);
             alert.put("note", item.note);
             alerts.put(alert);
             symbols.put(symbol);
